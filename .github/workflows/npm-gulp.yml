@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Upload Bukti Pengeluaran - Siberdik</title>
+<style>
+  body{font-family:system-ui,Segoe UI,Roboto,Arial;padding:24px;background:#f5f7fa}
+  .upload-card{max-width:720px;margin:auto;background:#fff;padding:20px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.06)}
+  h2{margin:0 0 12px}
+  .dropzone{
+    border:2px dashed #cbd5e1;padding:28px;border-radius:8px;text-align:center;cursor:pointer;
+    transition:background .15s, border-color .15s;
+  }
+  .dropzone.dragover{background:#eef6ff;border-color:#3b82f6}
+  .instructions{color:#475569;margin-top:8px}
+  .files-list{margin-top:14px}
+  .file-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #eef2f7}
+  .thumb{width:64px;height:48px;object-fit:cover;border-radius:4px;margin-right:12px;border:1px solid #e2e8f0}
+  .meta{flex:1;display:flex;align-items:center}
+  .progress{height:8px;background:#eef2f7;border-radius:999px;overflow:hidden;width:220px;margin-left:10px}
+  .progress > i{display:block;height:100%;width:0;background:#10b981}
+  .btn{background:#2563eb;color:white;padding:8px 12px;border-radius:6px;border:0;cursor:pointer}
+  .btn.secondary{background:#e2e8f0;color:#0f172a}
+  small{color:#64748b}
+</style>
+</head>
+<body>
+
+<div class="upload-card" role="region" aria-label="Upload Bukti Pengeluaran">
+  <h2>Upload Bukti Pengeluaran</h2>
+  <p class="instructions">Tarik dan lepas file di area berikut atau klik untuk memilih. (jpg, png, pdf, xlsx — max 5MB)</p>
+
+  <div id="dropzone" class="dropzone" tabindex="0">
+    <strong>Drop files here</strong>
+    <div class="instructions">atau klik untuk pilih file</div>
+  </div>
+
+  <div class="files-list" id="filesList"></div>
+
+  <div style="margin-top:16px;display:flex;gap:8px;align-items:center">
+    <button id="uploadAllBtn" class="btn">Upload Semua</button>
+    <button id="clearBtn" class="btn secondary">Hapus Semua</button>
+    <small id="hint" style="margin-left:auto">Contoh preview: <em>gambar sekolah</em></small>
+  </div>
+</div>
+
+<script>
+(function(){
+  const drop = document.getElementById('dropzone');
+  const filesList = document.getElementById('filesList');
+  const uploadAllBtn = document.getElementById('uploadAllBtn');
+  const clearBtn = document.getElementById('clearBtn');
+
+  // Example preview image (file yang kamu upload sebelumnya)
+  const examplePreview = '/mnt/data/969a8359-8f26-4866-af7b-2e51fa4bf385.png';
+
+  const MAX_SIZE = 5 * 1024 * 1024; // 5MB
+  const ALLOWED = ['image/png','image/jpeg','application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/vnd.ms-excel'];
+
+  let queue = [];
+
+  function prevent(e){ e.preventDefault(); e.stopPropagation(); }
+
+  ['dragenter','dragover'].forEach(ev => {
+    drop.addEventListener(ev, (e)=>{ prevent(e); drop.classList.add('dragover'); });
+  });
+  ['dragleave','drop'].forEach(ev => {
+    drop.addEventListener(ev, (e)=>{ prevent(e); drop.classList.remove('dragover'); });
+  });
+
+  drop.addEventListener('drop', (e)=>{
+    const dt = e.dataTransfer;
+    handleFiles(dt.files);
+  });
+
+  drop.addEventListener('click', ()=>{
+    const inp = document.createElement('input');
+    inp.type='file'; inp.multiple=true;
+    inp.onchange = ()=> handleFiles(inp.files);
+    inp.click();
+  });
+
+  drop.addEventListener('keydown', (e)=>{ if(e.key==='Enter') drop.click(); });
+
+  function handleFiles(list){
+    Array.from(list).forEach(f => {
+      if(!ALLOWED.includes(f.type) && !f.name.match(/\.xlsx$|\.xls$/i)){
+        alert('Tipe file tidak diperbolehkan: ' + f.name);
+        return;
+      }
+      if(f.size > MAX_SIZE){
+        alert('Ukuran file melebihi 5MB: ' + f.name);
+        return;
+      }
+      addToQueue(f);
+    });
+  }
+
+  function addToQueue(file){
+    const id = Date.now() + Math.random().toString(36).slice(2,6);
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    row.dataset.id = id;
+
+    const meta = document.createElement('div'); meta.className='meta';
+    const thumb = document.createElement('img');
+    thumb.className='thumb';
+
+    // show preview for images, else example icon
+    if(file.type.startsWith('image/')){
+      const reader = new FileReader();
+      reader.onload = (e)=> thumb.src = e.target.result;
+      reader.readAsDataURL(file);
+    } else {
+      thumb.src = examplePreview; // contoh preview untuk non-image
+    }
+
+    const label = document.createElement('div');
+    label.innerHTML = `<div style="font-weight:600">${file.name}</div><small>${(file.size/1024|0)} KB • ${file.type || 'unknown'}</small>`;
+
+    meta.appendChild(thumb);
+    meta.appendChild(label);
+
+    const right = document.createElement('div');
+    right.style.display='flex'; right.style.alignItems='center'; right.style.gap='8px';
+
+    const progress = document.createElement('div'); progress.className='progress';
+    const bar = document.createElement('i'); progress.appendChild(bar);
+
+    const uploadBtn = document.createElement('button'); uploadBtn.className='btn'; uploadBtn.textContent='Upload';
+    uploadBtn.onclick = ()=> uploadSingle(id);
+
+    const removeBtn = document.createElement('button'); removeBtn.className='btn secondary'; removeBtn.textContent='Hapus';
+    removeBtn.onclick = ()=> { queue = queue.filter(q=>q.id!==id); row.remove(); };
+
+    right.appendChild(progress);
+    right.appendChild(uploadBtn);
+    right.appendChild(removeBtn);
+
+    row.appendChild(meta);
+    row.appendChild(right);
+    filesList.appendChild(row);
+
+    queue.push({id, file, row, bar, uploadBtn});
+  }
+
+  async function uploadSingle(id){
+    const q = queue.find(x=>x.id===id);
+    if(!q) return;
+    q.uploadBtn.disabled = true;
+
+    const form = new FormData();
+    form.append('file', q.file);
+    form.append('school_id', 'SCHOOL-123'); // contoh data tambahan
+
+    try{
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/upload', true);
+
+      xhr.upload.onprogress = (e) => {
+        if(e.lengthComputable){
+          const p = (e.loaded / e.total) * 100;
+          q.bar.style.width = p + '%';
+        }
+      };
+
+      xhr.onload = () => {
+        if(xhr.status >= 200 && xhr.status < 300){
+          q.bar.style.width = '100%';
+          q.row.style.opacity = '0.9';
+          q.uploadBtn.textContent = 'Selesai';
+          q.uploadBtn.disabled = true;
+        } else {
+          alert('Upload gagal: ' + xhr.statusText);
+          q.uploadBtn.disabled = false;
+          q.bar.style.width = '0';
+        }
+      };
+
+      xhr.onerror = ()=> {
+        alert('Terjadi kesalahan saat upload.');
+        q.uploadBtn.disabled = false;
+      };
+
+      xhr.send(form);
+    }catch(err){
+      alert('Error: ' + err.message);
+      q.uploadBtn.disabled = false;
+    }
+  }
+
+  uploadAllBtn.addEventListener('click', ()=>{
+    queue.forEach(q => { if(q.uploadBtn && !q.uploadBtn.disabled) q.uploadBtn.click(); });
+  });
+
+  clearBtn.addEventListener('click', ()=>{
+    queue = []; filesList.innerHTML = '';
+  });
+
+})();
+</script>
+
+</body>
+</html>
